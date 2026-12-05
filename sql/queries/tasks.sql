@@ -319,6 +319,14 @@ RETURNING t.id, t.lease_version;
 INSERT INTO anclax.tasks (attributes, spec, status, started_at, unique_tag, parent_task_id, serial_key, serial_id, priority, weight)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (unique_tag) DO NOTHING RETURNING *;
 
+-- name: EnqueueTaggedTask :one
+SELECT COALESCE(r.id, 0)::int AS id, COALESCE(r.full_tag, '')::text AS full_tag
+FROM anclax.enqueue_tagged_task(
+    sqlc.arg(attributes)::jsonb, sqlc.arg(spec)::jsonb, sqlc.arg(status)::text,
+    sqlc.narg(started_at)::timestamptz, sqlc.narg(unique_tag)::text, sqlc.narg(parent_task_id)::int,
+    sqlc.narg(serial_key)::text, sqlc.narg(serial_id)::int, sqlc.arg(priority)::int, sqlc.arg(weight)::int
+) AS r;
+
 -- name: GetTaskByUniqueTag :one
 SELECT * FROM anclax.tasks
 WHERE unique_tag = $1;

@@ -49,6 +49,20 @@ async def python_checks(pool, tasks, framework):
     assert task["admission_group_id"] is not None
     assert await pool.fetchval("SELECT tag FROM anclax.task_tags WHERE task_id=$1", task_id) == "welcome"
 
+    await pool.execute("INSERT INTO anclax.task_tag_queue_limits VALUES ('sdk-python', 1)")
+    options = TaskOptions(unique_tag="python-owner", attributes={"tags": ["sdk-python"]})
+    owner = await client.run_no_params({}, options=options)
+    async with pool.acquire() as conn, conn.transaction():
+        try:
+            await Client(conn).run_no_params({}, options=TaskOptions(attributes={"tags": ["sdk-python"]}))
+        except tasks.QueueFullError as exc:
+            assert exc.tag == "sdk-python"
+        else:
+            raise AssertionError("full queue accepted another task")
+        assert await Client(conn).run_no_params({}, options=options) == owner
+        await conn.execute("UPDATE anclax.tasks SET status='completed' WHERE id=$1", owner)
+        assert await Client(conn).run_no_params({}, options=TaskOptions(attributes={"tags": ["sdk-python"]})) != owner
+
     ids = await asyncio.gather(*(client.run_no_params({}, options=TaskOptions(unique_tag="python-race")) for _ in range(32)))
     assert len(set(ids)) == 1
     assert await pool.fetchval("SELECT count(*) FROM anclax.tasks WHERE unique_tag='python-race'") == 1

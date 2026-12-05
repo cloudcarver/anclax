@@ -100,3 +100,27 @@ Migration `0016_ready_task_prefetch` requires a stopped-Worker upgrade/rollback 
 Ready-prefetch measurements, including unblocked-workload regressions and the final 200-round fault run, are in the [benchmark report](ready-task-prefetch-benchmark.md).
 
 The [long-task prefetch report](long-task-prefetch-benchmark.md) measures the subsequent loop and bulk-admission changes, with fresh chaos and corrected scenario validation.
+
+## Queue capacity by tag
+
+Migration 17 requires PostgreSQL 15 or later. Apply it before deploying updated producers. It adds a separate limit on outstanding business tasks. For example, call `control.SetTagQueueLimit(ctx, "tenant:42", 1000)` and `control.SetTagConcurrencyLimit(ctx, "tenant:42", 8)` to allow 1,000 outstanding tasks and 8 execution reservations for the same tenant.
+
+- Enqueue atomically reserves one slot per distinct limited tag. Delayed, pending, ready, running, retrying and paused tasks retain their slots. A terminal task releases its slots when its lease clears. An existing unique tag returns its original ID even when the queue is full.
+- Go producers can match `errors.Is(err, store.ErrQueueFull)` and use `errors.As` to read the tag from `*store.QueueFullError`. Python and Node clients raise `QueueFullError` with a `tag` property. An expected refusal leaves the producer's enclosing transaction usable. A raw SQL insert reports SQLSTATE `P0Q01` with the tag in the error detail.
+- Zero closes admission. Configuring or reducing a limit accounts for existing tasks and allows them to finish. New tasks can enter once total occupancy drops below the limit. `RemoveTagQueueLimit` restores unlimited admission. `GetTagQueueUsage` returns `MaxOutstanding` and `InUse`. Unlimited tags have a nil limit and untracked usage. `ListTagQueueLimits(ctx, afterTag, pageSize)` returns configured tags in order, with page sizes from 1 through 1,000.
+- The free-slot partial index contains available slots. Ordinary admission locks one slot per limited tag in a consistent tag order. A nearly full queue can seek directly to the remaining free entries. Skipping k locked candidates can require examining k entries. If all remaining candidates have uncommitted owners, a producer waits for a commit or rollback, subject to its deadline. After a client timeout or connection loss, retrying with the same unique tag resolves an uncertain outcome for tasks that retain that tag. A committed full queue rejects immediately. Storage scales linearly with configured capacity. While grandfathered overflow exists after a shrink, admissions for that tag serialize and check total occupancy. Retired slots disappear as their owners finish.
+- Configuration uses READ COMMITTED and holds a task-table lock through commit. Steady-state READ COMMITTED enqueue takes no configuration-row lock. Higher-isolation producers may receive PostgreSQL serialization failure `40001` if the configuration changed after their snapshot. Retry the transaction in that case.
+
+Run `make benchmark-tag-queue` to measure the same tagged payload with and without a limit, using one and eight producers, a 95.8%-full queue growing to capacity, and full-queue rejections. The benchmark alternates case order over three rounds of 1,024 timed requests and reports throughput and p50/p95/p99 latency.
+
+The table gives the three-round medians from a local PostgreSQL 17.12 container with capacity 24,576. Latency includes commit. Both near-full cases started with the same 23,552 outstanding tasks.
+
+| Producers and initial depth | Unlimited enqueues/s | Limited enqueues/s | Unlimited p95 | Limited p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 1, empty | 878 | 785 | 2.17 ms | 2.46 ms |
+| 8, empty | 4,703 | 4,373 | 2.66 ms | 3.00 ms |
+| 8, 95.8% full | 4,376 | 4,260 | 2.70 ms | 2.82 ms |
+
+Throughput in the near-full limited case ranged from 2,523 to 4,542 enqueues/s across rounds. Once full, eight producers received 4,704 rejections/s at p95 2.80 ms. The near-full lookup used `idx_task_tag_queue_free` and its index scan returned one row.
+
+Run `make chaos` to exercise producer disconnection, worker takeover and database restart. The randomized workload periodically compares the slot owners with the actual outstanding tasks in one database snapshot. In 200 rounds on PostgreSQL 15 with seed 424242, the database restarted 13 times. The single-slot queue accepted 161 requests, rejected 181, and drained to zero.

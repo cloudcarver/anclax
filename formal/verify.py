@@ -19,6 +19,7 @@ SMOKE_GROUPS = (
     "TestReadyTaskTransitionsSmoke", "TestReadyTaskPrefetchSmoke", "TestReadyTaskMigrationSmoke",
     "TestTaskAdmissionMigrationSmoke", "TestTaskLifecycleMigrationSmoke",
     "TestTaskTagConcurrencyMigrationSmoke", "TestBatchedTaskLeaseRenewalSmoke",
+    "TestTaskTagQueueSmoke", "TestTaskTagQueueMigrationSmoke",
     "TestReadyTaskExpiredLeaseBypassesBulkSmoke", "TestReadyTaskSupplyDecisionsSmoke",
 )
 PHASES = (

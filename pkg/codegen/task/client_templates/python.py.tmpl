@@ -9,6 +9,12 @@ from typing import Any, Literal, NotRequired, Protocol, Required, TypedDict, Uni
 {{SQL}}
 
 
+class QueueFullError(Exception):
+    def __init__(self, tag: str):
+        super().__init__(f"task tag queue full: {tag!r}")
+        self.tag = tag
+
+
 class RetryPolicy(TypedDict):
     interval: str
     maxAttempts: int
@@ -157,8 +163,11 @@ class TaskClient:
             existing = await self._db.fetchrow(_SQL.GetTaskByUniqueTag, options.unique_tag)
             if existing is not None:
                 return existing["id"]
+        query = _SQL.EnqueueTaggedTask if attrs.get("tags") else _SQL.CreateTask
         while True:
-            row = await self._db.fetchrow(_SQL.CreateTask, *args)
+            row = await self._db.fetchrow(query, *args)
+            if row is not None and row.get("full_tag"):
+                raise QueueFullError(row["full_tag"])
             if row is not None:
                 return row["id"]
             if options.unique_tag is None:

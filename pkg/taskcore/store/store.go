@@ -96,7 +96,7 @@ func (s *TaskStore) pushTask(ctx context.Context, txm model.ModelInterface, task
 		if err := ctx.Err(); err != nil {
 			return 0, errors.Wrap(err, "failed to push task")
 		}
-		createdTask, err := txm.CreateTask(ctx, params)
+		id, err := insertTask(ctx, txm, params)
 		if errors.Is(err, pgx.ErrNoRows) && task.UniqueTag != nil {
 			// A concurrent insertion may win after the initial lookup. A second
 			// statement sees its committed row under READ COMMITTED, including WithTx.
@@ -114,7 +114,7 @@ func (s *TaskStore) pushTask(ctx context.Context, txm model.ModelInterface, task
 		if err != nil {
 			return 0, errors.Wrap(err, "failed to push task")
 		}
-		return createdTask.ID, nil
+		return id, nil
 	}
 }
 

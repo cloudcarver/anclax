@@ -15,14 +15,15 @@
     "pkg/taskcore/worker/types.go": "4c5ea7aea907cb284e35c5b92c3c723629b2addef947babe8ca286ebf7bbebe8",
     "pkg/zgen/querier/task_batch.sql.gen.go": "1a8b2cafcf35592c970c61259ee7fee0f8de8532c71c0597972c0c387ed1dffe",
     "pkg/zgen/querier/task_prefetch.sql.gen.go": "d65db4e786edf11392a687dc9b487e13141745fc7ca7f1bbf6482d3a311e8ffa",
-    "pkg/zgen/querier/tasks.sql.gen.go": "e873c1af296fda16cb0fc69e4a54c3f08819742f7e6e572c4a6d75af891ccf42",
+    "pkg/zgen/querier/tasks.sql.gen.go": "822a03fb3ac8f864d9d1d263400232449c104ddaf89264e617623ecf7ec00410",
     "sql/migrations/0013_task_attempt_lifecycle.up.sql": "a262a790b7fcc889e68ab342ef0d1019214b1384fd8d9acae983145017a67432",
     "sql/migrations/0015_task_admission.up.sql": "2ee0463909a1d19f268a2658691e420c4327aeb56365e743875ae4a58237e0d7",
     "sql/migrations/0016_ready_task_prefetch.up.sql": "e5bcbdfaa74000dddcb096394e276f7978618c09fe7bbe9eb5e457174ab7405b",
+    "sql/migrations/0017_task_tag_queue.up.sql": "0eb6457261c676dc494f70fa53c7d1a73c07eea243bf02b4e4c6797fff4a55c2",
     "sql/queries/task_batch.sql": "ebdb840a48b1939654016f82b6ae77c6857ffa0d0855a1677c995bd097e957fb",
     "sql/queries/task_prefetch.sql": "0adbaacf75abd3a157bb298442c87e3fc103a093227e67e4d8eae5860af90505",
     "sql/queries/task_tag_concurrency.sql": "c7d8db89680096783359cfb47edf29d784bfc99fbe85ce5a1d5e1c71255065e5",
-    "sql/queries/tasks.sql": "f8365ff5c375d7827362e691b320ce7b877511066e9c872c1b7f3f544546fb0e",
+    "sql/queries/tasks.sql": "8ad9823dcab597bdb439b4368961936fb8f7e2c534de90299f4923390d9d90c5",
     "sql/queries/workers.sql": "7ed383236a9015b1e797666fbae291fa0cf1a8d14aece14bfec40a6334409f34"
   },
   "mappings": [
@@ -49,6 +50,7 @@
       "sources": [
         "sql/migrations/0015_task_admission.up.sql",
         "sql/migrations/0016_ready_task_prefetch.up.sql",
+        "sql/migrations/0017_task_tag_queue.up.sql",
         "sql/queries/task_tag_concurrency.sql"
       ],
       "specifications": [
@@ -58,7 +60,8 @@
       ],
       "implementation_checks": [
         "pkg/taskcore/e2e/task_slot_smoke_test.go",
-        "pkg/taskcore/e2e/task_admission_smoke_test.go"
+        "pkg/taskcore/e2e/task_admission_smoke_test.go",
+        "pkg/taskcore/e2e/tag_queue_smoke_test.go"
       ]
     },
     {

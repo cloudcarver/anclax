@@ -2,6 +2,14 @@
 
 {{SQL}}
 
+class QueueFullError extends Error {
+  constructor(tag) {
+    super(`task tag queue full: ${tag}`);
+    this.name = "QueueFullError";
+    this.tag = tag;
+  }
+}
+
 const systemTasks = new Set([
   "prefetchTasks", "broadcastUpdateWorkerRuntimeConfig", "applyWorkerRuntimeConfigToWorker",
   "broadcastCancelTask", "cancelTaskOnWorker", "broadcastPauseTask", "pauseTaskOnWorker",
@@ -106,8 +114,10 @@ class TaskClient {
       const existing = await this._db.query(sql.GetTaskByUniqueTag, [uniqueTag]);
       if (existing.rows.length) return existing.rows[0].id;
     }
+    const query = attributes.tags?.length ? sql.EnqueueTaggedTask : sql.CreateTask;
     for (;;) {
-      const result = await this._db.query(sql.CreateTask, values);
+      const result = await this._db.query(query, values);
+      if (result.rows[0]?.full_tag) throw new QueueFullError(result.rows[0].full_tag);
       if (result.rows.length) return result.rows[0].id;
       if (uniqueTag === null) throw new Error("task insert returned no row without a unique tag");
       // A new statement sees a concurrent commit under READ COMMITTED. Retry if

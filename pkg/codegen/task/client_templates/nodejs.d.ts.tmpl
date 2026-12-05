@@ -1,3 +1,8 @@
+export class QueueFullError extends Error {
+  constructor(tag: string);
+  readonly tag: string;
+}
+
 /** Compatible with pg.Pool, pg.Client and pg.PoolClient using default type parsers. */
 export interface Database {
   query(text: string, values?: any[]): Promise<{ rows: any[]; rowCount: number | null }>;

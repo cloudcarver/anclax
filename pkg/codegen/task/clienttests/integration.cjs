@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { Pool } = require("pg");
-const { Client } = require(path.join(process.env.ANCLAX_TASK_CLIENT_TEST_OUTPUT, "tasks.cjs"));
+const { Client, QueueFullError } = require(path.join(process.env.ANCLAX_TASK_CLIENT_TEST_OUTPUT, "tasks.cjs"));
 const { Client: FrameworkClient } = require(path.join(process.env.ANCLAX_TASK_CLIENT_TEST_OUTPUT, "framework.cjs"));
 
 async function main() {
@@ -25,6 +25,23 @@ async function main() {
     assert(task.admission_group_id !== null);
     const tags = await pool.query("SELECT tag FROM anclax.task_tags WHERE task_id=$1", [id]);
     assert.deepEqual(tags.rows, [{ tag: "welcome" }]);
+
+    await pool.query("INSERT INTO anclax.task_tag_queue_limits VALUES ('sdk-node', 1)");
+    const options = { uniqueTag: "node-owner", attributes: { tags: ["sdk-node"] } };
+    const owner = await client.runNoParams({}, options);
+    const tx = await pool.connect();
+    try {
+      await tx.query("BEGIN");
+      const txClient = new Client(tx);
+      await assert.rejects(txClient.runNoParams({}, { attributes: options.attributes }),
+        (err) => err instanceof QueueFullError && err.tag === "sdk-node");
+      assert.equal(await txClient.runNoParams({}, options), owner);
+      await tx.query("UPDATE anclax.tasks SET status='completed' WHERE id=$1", [owner]);
+      assert.notEqual(await txClient.runNoParams({}, { attributes: options.attributes }), owner);
+      await tx.query("COMMIT");
+    } finally {
+      tx.release();
+    }
 
     const ids = await Promise.all(Array.from({ length: 32 }, () => client.runNoParams({}, { uniqueTag: "node-race" })));
     assert.equal(new Set(ids).size, 1);
