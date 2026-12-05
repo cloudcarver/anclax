@@ -225,9 +225,9 @@ class Client(TaskClient):
 	}
 	code.WriteString("}\n")
 	if esm {
-		code.WriteString("\nexport { Client, TaskClient };\n")
+		code.WriteString("\nexport { Client, TaskClient, QueueFullError };\n")
 	} else {
-		code.WriteString("\nexports.Client = Client;\nexports.TaskClient = TaskClient;\n")
+		code.WriteString("\nexports.Client = Client;\nexports.TaskClient = TaskClient;\nexports.QueueFullError = QueueFullError;\n")
 	}
 	declarations.WriteString("}\n")
 	return code.String(), declarations.String()

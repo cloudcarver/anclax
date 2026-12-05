@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { TaskClient } = require("./tasks.cjs");
+const { TaskClient, QueueFullError } = require("./tasks.cjs");
 
 function database(...responses) {
   return {
@@ -32,7 +32,7 @@ test("wire payload, attributes and scheduling columns match the Go store", async
     { attributes, delayMs: 60000 });
   assert.equal(id, 42);
   const { text, values } = db.calls[1];
-  assert(text.startsWith("INSERT INTO anclax.tasks"));
+  assert(text.includes("anclax.enqueue_tagged_task"));
   assert.deepEqual(JSON.parse(values[1]), { type: "sendEmail", payload });
   assert.deepEqual(JSON.parse(values[0]), { ...attributes, ...override });
   assert.deepEqual(values.slice(2), ["pending", startedAt, "unique'--", 1, "order:1", 2, 7, 3]);
@@ -64,6 +64,15 @@ test("deduplication sees concurrent commits and retries released tags", async ()
     assert.equal(await new TaskClient(db).enqueue("work", {}, { uniqueTag: "tag" }), 9);
     assert.deepEqual(db.calls.map((call) => call.text.startsWith("INSERT INTO anclax.tasks") ? "insert" : "lookup"), queries);
   }
+});
+
+test("queue full identifies the limiting tag, a deduplicated task still succeeds", async () => {
+  const db = database(empty(), { rows: [{ id: 0, full_tag: "b" }] }, row(7));
+  const client = new TaskClient(db);
+  const options = { uniqueTag: "once", attributes: { tags: ["a", "b"] } };
+  await assert.rejects(client.enqueue("work", {}, options), (e) => e instanceof QueueFullError && e.tag === "b");
+  assert.equal(db.calls.length, 2);
+  assert.equal(await client.enqueue("work", {}, options), 7);
 });
 
 test("database errors propagate without retrying a failed transaction", async () => {

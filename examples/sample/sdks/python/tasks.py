@@ -9,12 +9,19 @@ from typing import Any, Literal, NotRequired, Protocol, Required, TypedDict, Uni
 
 class _SQL:
     CreateTask = "INSERT INTO anclax.tasks (attributes, spec, status, started_at, unique_tag, parent_task_id, serial_key, serial_id, priority, weight)\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (unique_tag) DO NOTHING RETURNING *;"
+    EnqueueTaggedTask = "SELECT COALESCE(r.id, 0)::int AS id, COALESCE(r.full_tag, '')::text AS full_tag\nFROM anclax.enqueue_tagged_task(\n    $1::jsonb, $2::jsonb, $3::text,\n    $4::timestamptz, $5::text, $6::int,\n    $7::text, $8::int, $9::int, $10::int\n) AS r;"
     GetTaskByUniqueTag = "SELECT * FROM anclax.tasks\nWHERE unique_tag = $1;"
     GetTaskByID = "SELECT * FROM anclax.tasks\nWHERE id = $1;"
     GetLastTaskErrorEvent = "SELECT * FROM anclax.events\nWHERE spec-\u003e\u003e'type' = 'TaskError'\n  AND (spec-\u003e'taskError'-\u003e\u003e'taskID')::int = $1::int\nORDER BY created_at DESC\nLIMIT 1;"
     UpdatePendingTaskPriorityByLabels = "UPDATE anclax.tasks\nSET\n    priority = GREATEST($1::int, 0),\n    attributes = jsonb_set(attributes, '{priority}', to_jsonb(GREATEST($1::int, 0)), true),\n    updated_at = CURRENT_TIMESTAMP\nWHERE\n    status = 'pending'\n    AND (\n        ($2::bool = true AND attributes-\u003e'labels' ?| $3::text[])\n        OR (\n            $2::bool = false\n            AND (\n                attributes-\u003e'labels' IS NULL\n                OR jsonb_array_length(attributes-\u003e'labels') = 0\n            )\n        )\n    );"
     UpdatePendingTaskWeightByLabels = "UPDATE anclax.tasks\nSET\n    weight = GREATEST($1::int, 1),\n    attributes = jsonb_set(attributes, '{weight}', to_jsonb(GREATEST($1::int, 1)), true),\n    updated_at = CURRENT_TIMESTAMP\nWHERE\n    status = 'pending'\n    AND (\n        ($2::bool = true AND attributes-\u003e'labels' ?| $3::text[])\n        OR (\n            $2::bool = false\n            AND (\n                attributes-\u003e'labels' IS NULL\n                OR jsonb_array_length(attributes-\u003e'labels') = 0\n            )\n        )\n    );"
 
+
+
+class QueueFullError(Exception):
+    def __init__(self, tag: str):
+        super().__init__(f"task tag queue full: {tag!r}")
+        self.tag = tag
 
 
 class RetryPolicy(TypedDict):
@@ -165,8 +172,11 @@ class TaskClient:
             existing = await self._db.fetchrow(_SQL.GetTaskByUniqueTag, options.unique_tag)
             if existing is not None:
                 return existing["id"]
+        query = _SQL.EnqueueTaggedTask if attrs.get("tags") else _SQL.CreateTask
         while True:
-            row = await self._db.fetchrow(_SQL.CreateTask, *args)
+            row = await self._db.fetchrow(query, *args)
+            if row is not None and row.get("full_tag"):
+                raise QueueFullError(row["full_tag"])
             if row is not None:
                 return row["id"]
             if options.unique_tag is None:

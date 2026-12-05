@@ -124,7 +124,8 @@ func resetDSTState(ctx context.Context, m model.ModelInterface) error {
 				anclax.tasks,
 				anclax.workers,
 				anclax.worker_runtime_configs,
-				anclax.task_tag_limits
+				anclax.task_tag_limits,
+				anclax.task_tag_queue_limits
 			RESTART IDENTITY CASCADE
 		`)
 		return err

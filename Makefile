@@ -12,7 +12,7 @@ CHAOS_TIMEOUT ?= 60m
 ANCLAX_TASKCORE_CHAOS_ITERATIONS ?= 200
 ANCLAX_TASKCORE_CHAOS_SMOKE_ITERATIONS ?= 10
 
-.PHONY: dev test check-docker ut smoke test-deterministic chaos chaos-smoke taskcore-perf benchmark formal formal-proof verify-scheduler test-task-clients test-task-client-integration test-sample-e2e
+.PHONY: dev test check-docker ut smoke test-deterministic chaos chaos-smoke taskcore-perf benchmark benchmark-tag-queue formal formal-proof verify-scheduler test-task-clients test-task-client-integration test-sample-e2e
 
 
 ###################################################
@@ -53,6 +53,7 @@ ut:
 smoke: check-docker
 	GOCACHE=/tmp/go-cache go run ./cmd/anclax gen
 	GOCACHE=/tmp/go-cache go test -tags=smoke ./pkg/taskcore/e2e -run 'TestDSTTaskStoreScenariosSmoke|TestTaskLifecycle(Regressions|Migration)Smoke|TestTaskTagConcurrency(Migration)?Smoke|TestTaskAdmission(Migration)?Smoke|TestBatchedTaskLeaseRenewalSmoke' -count=1 -v -timeout $(SMOKE_TIMEOUT)
+	GOCACHE=/tmp/go-cache go test -tags=smoke ./pkg/taskcore/e2e -run '^TestTaskTagQueue(Migration)?Smoke$$' -count=1 -v -timeout $(SMOKE_TIMEOUT)
 	GOCACHE=/tmp/go-cache go test -tags=smoke ./pkg/taskcore/e2e -run TestDSTTaskStoreScenariosStressSmoke -count=1 -v -timeout $(SMOKE_STRESS_TIMEOUT)
 
 smoke-worker: smoke
@@ -68,6 +69,9 @@ taskcore-perf: check-docker
 
 benchmark: check-docker
 	ANCLAX_SCHEDULING_CAPACITY=1 GOMAXPROCS=$${GOMAXPROCS:-2} go test -tags=smoke ./pkg/taskcore/e2e -run '^TestTaskSchedulingCapacityBenchmark$$' -count=1 -v -timeout 30m
+
+benchmark-tag-queue: check-docker
+	ANCLAX_QUEUE_BENCHMARK=1 go test -tags=smoke ./pkg/taskcore/e2e -run '^TestTaskTagQueueEnqueueBenchmark$$' -count=1 -v -timeout 20m
 
 test-deterministic:
 	GOCACHE=/tmp/go-cache go run ./cmd/anclax gen

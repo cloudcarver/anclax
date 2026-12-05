@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import unittest
 
-from tasks import TaskClient, TaskOptions
+from tasks import QueueFullError, TaskClient, TaskOptions
 
 
 class Database:
@@ -34,7 +34,7 @@ class TaskClientTests(unittest.IsolatedAsyncioTestCase):
             options=TaskOptions(unique_tag="unique'--", parent_task_id=1, started_at=started, attributes=override))
         self.assertEqual(task_id, 42)
         query, args = db.calls[-1]
-        self.assertTrue(query.startswith("INSERT INTO anclax.tasks"))
+        self.assertIn("anclax.enqueue_tagged_task", query)
         self.assertEqual(json.loads(args[1]), {"type": "sendEmail", "payload": payload})
         self.assertEqual(json.loads(args[0]), {**attributes, **override})
         self.assertEqual(args[2:], ("pending", started, "unique'--", 1, "order:1", 2, 7, 3))
@@ -64,6 +64,16 @@ class TaskClientTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await TaskClient(db).enqueue("work", {}, options=TaskOptions(unique_tag="tag")), 9)
                 self.assertEqual(["insert" if query.startswith("INSERT INTO anclax.tasks") else "lookup"
                                   for query, _ in db.calls], queries)
+
+    async def test_queue_full_returns_the_limiting_tag(self):
+        db = Database(None, {"id": 0, "full_tag": "b"}, {"id": 7})
+        client = TaskClient(db)
+        options = TaskOptions(unique_tag="once", attributes={"tags": ["a", "b"]})
+        with self.assertRaises(QueueFullError) as caught:
+            await client.enqueue("work", {}, options=options)
+        self.assertEqual(caught.exception.tag, "b")
+        self.assertEqual(len(db.calls), 2)
+        self.assertEqual(await client.enqueue("work", {}, options=options), 7)
 
     async def test_database_errors_and_cancellation_propagate(self):
         for error in [RuntimeError("serialization failure"), asyncio.CancelledError()]:

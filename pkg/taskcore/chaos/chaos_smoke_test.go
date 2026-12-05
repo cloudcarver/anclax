@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cloudcarver/anclax/pkg/zgen/querier"
 	"github.com/stretchr/testify/require"
 )
 
@@ -42,6 +43,8 @@ type chaosState struct {
 	nextReplacement       int
 	controlPlaneDownUntil int
 	tasksSubmitted        int
+	queueAccepted         int
+	queueRejected         int
 	workerDisruptions     int
 	postgresRestarts      int
 	controlPlaneOutages   int
@@ -102,6 +105,11 @@ func TestContainerizedTaskcoreChaosSmoke(t *testing.T) {
 	must(installTagConcurrencyAudit(ctx, h.Inspector()))
 	// These fixtures restart PostgreSQL and the control plane before the
 	// long-running workload starts, so recovery assertions target only their tasks.
+	if !t.Run("tag_queue_faults", func(t *testing.T) {
+		runTagQueueFaultScenarios(t, h)
+	}) {
+		must(fmt.Errorf("tag queue fault scenario failed"))
+	}
 	if !t.Run("unique_tag_release_faults", func(t *testing.T) {
 		runUniqueTagReleaseFaultScenarios(t, ctx, h)
 	}) {
@@ -131,6 +139,7 @@ func TestContainerizedTaskcoreChaosSmoke(t *testing.T) {
 	}) {
 		must(fmt.Errorf("deterministic tag concurrency fault scenario failed"))
 	}
+	must(querier.New(h.inspector.pool).SetTaskTagQueueLimit(ctx, querier.SetTaskTagQueueLimitParams{Tag: chaosBacklogTag, MaxOutstanding: chaosBacklogLimit}))
 	must(runInitialUserCancel(ctx, user, state))
 	must(runInitialUserPauseResume(ctx, user, state))
 	must(runInitialUserTagControl(ctx, user, state))
@@ -146,6 +155,8 @@ func TestContainerizedTaskcoreChaosSmoke(t *testing.T) {
 		must(runRandomAction(ctx, h, state, iter))
 		time.Sleep(interIterSleep)
 		if iter%10 == 0 || iter == iterations {
+			_, err := checkChaosBacklog(ctx, h)
+			must(err)
 			t.Logf("chaos progress=%d/%d tasks=%d worker disruptions=%d postgres restarts=%d control outages=%d", iter, iterations, state.tasksSubmitted, state.workerDisruptions, state.postgresRestarts, state.controlPlaneOutages)
 		}
 	}
@@ -171,6 +182,14 @@ func TestContainerizedTaskcoreChaosSmoke(t *testing.T) {
 	require.Greater(t, state.userResumes, 0)
 	require.Greater(t, state.userCancels, 0)
 	must(checkTagConcurrencyAudit(ctx, h.Inspector(), h.Report()))
+	inUse, err := checkChaosBacklog(ctx, h)
+	must(err)
+	require.Zero(t, inUse)
+	require.Positive(t, state.queueAccepted)
+	if readChaosPositiveEnvInt(nil, "ANCLAX_TASKCORE_CHAOS_BATCH_SIZE", 3) >= 2 {
+		require.Positive(t, state.queueRejected, "burst never encountered a full queue")
+	}
+	t.Logf("queue limit=%d accepted=%d rejected=%d final usage=%d", chaosBacklogLimit, state.queueAccepted, state.queueRejected, inUse)
 }
 
 func buildSmokeSummary(ctx context.Context, h *Harness, state *chaosState) (*ReportSummary, error) {
@@ -548,16 +567,33 @@ func submitChaosBatch(ctx context.Context, user *User, state *chaosState, iter i
 	for j := 0; j < batchSize; j++ {
 		taskName := fmt.Sprintf("LONG-%03d-%02d", iter, j)
 		labels, group := taskLabelsAndGroup(j)
+		tags := chaosConcurrencyTags(group, iter, j)
+		// The first two jobs compete for the same slot while still scheduled
+		// in the future. Other routes and control probes continue independently.
+		limited := j < 2
+		var delayMs int32
+		if limited {
+			tags = append(tags, chaosBacklogTag)
+			delayMs = 500
+		}
 		taskID, err := user.SubmitStressProbe(ctx, SubmitStressProbeRequest{
 			TaskName: taskName,
 			JobID:    int64(iter*100 + j),
 			SleepMs:  taskSleepMs,
 			Group:    group,
 			Labels:   labels,
-			Tags:     chaosConcurrencyTags(group, iter, j),
+			Tags:     tags,
+			DelayMs:  delayMs,
 		})
 		if err != nil {
+			if limited && strings.Contains(err.Error(), "task tag queue full") && strings.Contains(err.Error(), chaosBacklogTag) {
+				state.queueRejected++
+				continue
+			}
 			return err
+		}
+		if limited {
+			state.queueAccepted++
 		}
 		state.tasks[taskName] = &chaosTaskSlot{taskID: taskID, uniqueTag: taskName, finalStatus: "completed"}
 		state.tasksSubmitted++

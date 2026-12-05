@@ -33,6 +33,7 @@ type Querier interface {
 	DeleteOpaqueKeys(ctx context.Context, group *string) error
 	DeleteUserByName(ctx context.Context, name string) error
 	DeleteUserByNameReturningID(ctx context.Context, name string) (int32, error)
+	EnqueueTaggedTask(ctx context.Context, arg EnqueueTaggedTaskParams) (*EnqueueTaggedTaskRow, error)
 	EnsureTaskPrefetch(ctx context.Context) error
 	FinalizeTaskAttempt(ctx context.Context, arg FinalizeTaskAttemptParams) (string, error)
 	GetKeyPair(ctx context.Context, accessKey string) (*AnclaxAccessKeyPair, error)
@@ -45,6 +46,7 @@ type Querier interface {
 	GetTaskByID(ctx context.Context, id int32) (*AnclaxTask, error)
 	GetTaskByUniqueTag(ctx context.Context, uniqueTag *string) (*AnclaxTask, error)
 	GetTaskTagConcurrency(ctx context.Context, tag string) (*AnclaxTaskTagConcurrency, error)
+	GetTaskTagQueueUsage(ctx context.Context, tag string) (*AnclaxTaskTagQueueUsage, error)
 	GetTaskWaitStatusByID(ctx context.Context, id int32) (*GetTaskWaitStatusByIDRow, error)
 	GetUser(ctx context.Context, id int32) (*AnclaxUser, error)
 	GetUserByName(ctx context.Context, name string) (*AnclaxUser, error)
@@ -64,6 +66,7 @@ type Querier interface {
 	ListTaskDescendantIDs(ctx context.Context, parentTaskID *int32) ([]int32, error)
 	ListTaskIDsByTags(ctx context.Context, arg ListTaskIDsByTagsParams) ([]int32, error)
 	ListTaskTagConcurrencyLimits(ctx context.Context, arg ListTaskTagConcurrencyLimitsParams) ([]*AnclaxTaskTagConcurrency, error)
+	ListTaskTagQueueLimits(ctx context.Context, arg ListTaskTagQueueLimitsParams) ([]*AnclaxTaskTagQueueUsage, error)
 	ListTaskWaitStatuses(ctx context.Context, ids []int32) ([]*ListTaskWaitStatusesRow, error)
 	ListTerminalTaskWaitStatuses(ctx context.Context, ids []int32) ([]*ListTerminalTaskWaitStatusesRow, error)
 	MaintainTaskConcurrency(ctx context.Context, legacyTtlMs int64) error
@@ -76,8 +79,10 @@ type Querier interface {
 	RefreshTaskLocks(ctx context.Context, arg RefreshTaskLocksParams) ([]*RefreshTaskLocksRow, error)
 	ReleaseTaskLockByWorker(ctx context.Context, arg ReleaseTaskLockByWorkerParams) (int32, error)
 	RemoveTaskTagConcurrencyLimit(ctx context.Context, tag string) error
+	RemoveTaskTagQueueLimit(ctx context.Context, tag string) error
 	RestoreUserByName(ctx context.Context, name string) error
 	SetTaskTagConcurrencyLimit(ctx context.Context, arg SetTaskTagConcurrencyLimitParams) error
+	SetTaskTagQueueLimit(ctx context.Context, arg SetTaskTagQueueLimitParams) error
 	SetUserDefaultOrg(ctx context.Context, arg SetUserDefaultOrgParams) error
 	UpdatePendingTaskPriorityByLabels(ctx context.Context, arg UpdatePendingTaskPriorityByLabelsParams) (int64, error)
 	UpdatePendingTaskWeightByLabels(ctx context.Context, arg UpdatePendingTaskWeightByLabelsParams) (int64, error)

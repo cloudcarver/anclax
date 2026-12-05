@@ -338,6 +338,21 @@ func (mr *MockModelInterfaceMockRecorder) DeleteUserByNameReturningID(ctx, name 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUserByNameReturningID", reflect.TypeOf((*MockModelInterface)(nil).DeleteUserByNameReturningID), ctx, name)
 }
 
+// EnqueueTaggedTask mocks base method.
+func (m *MockModelInterface) EnqueueTaggedTask(ctx context.Context, arg querier.EnqueueTaggedTaskParams) (*querier.EnqueueTaggedTaskRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "EnqueueTaggedTask", ctx, arg)
+	ret0, _ := ret[0].(*querier.EnqueueTaggedTaskRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// EnqueueTaggedTask indicates an expected call of EnqueueTaggedTask.
+func (mr *MockModelInterfaceMockRecorder) EnqueueTaggedTask(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "EnqueueTaggedTask", reflect.TypeOf((*MockModelInterface)(nil).EnqueueTaggedTask), ctx, arg)
+}
+
 // EnsureTaskPrefetch mocks base method.
 func (m *MockModelInterface) EnsureTaskPrefetch(ctx context.Context) error {
 	m.ctrl.T.Helper()
@@ -515,6 +530,21 @@ func (m *MockModelInterface) GetTaskTagConcurrency(ctx context.Context, tag stri
 func (mr *MockModelInterfaceMockRecorder) GetTaskTagConcurrency(ctx, tag any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTaskTagConcurrency", reflect.TypeOf((*MockModelInterface)(nil).GetTaskTagConcurrency), ctx, tag)
+}
+
+// GetTaskTagQueueUsage mocks base method.
+func (m *MockModelInterface) GetTaskTagQueueUsage(ctx context.Context, tag string) (*querier.AnclaxTaskTagQueueUsage, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetTaskTagQueueUsage", ctx, tag)
+	ret0, _ := ret[0].(*querier.AnclaxTaskTagQueueUsage)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetTaskTagQueueUsage indicates an expected call of GetTaskTagQueueUsage.
+func (mr *MockModelInterfaceMockRecorder) GetTaskTagQueueUsage(ctx, tag any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTaskTagQueueUsage", reflect.TypeOf((*MockModelInterface)(nil).GetTaskTagQueueUsage), ctx, tag)
 }
 
 // GetTaskWaitStatusByID mocks base method.
@@ -800,6 +830,21 @@ func (mr *MockModelInterfaceMockRecorder) ListTaskTagConcurrencyLimits(ctx, arg 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListTaskTagConcurrencyLimits", reflect.TypeOf((*MockModelInterface)(nil).ListTaskTagConcurrencyLimits), ctx, arg)
 }
 
+// ListTaskTagQueueLimits mocks base method.
+func (m *MockModelInterface) ListTaskTagQueueLimits(ctx context.Context, arg querier.ListTaskTagQueueLimitsParams) ([]*querier.AnclaxTaskTagQueueUsage, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListTaskTagQueueLimits", ctx, arg)
+	ret0, _ := ret[0].([]*querier.AnclaxTaskTagQueueUsage)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListTaskTagQueueLimits indicates an expected call of ListTaskTagQueueLimits.
+func (mr *MockModelInterfaceMockRecorder) ListTaskTagQueueLimits(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListTaskTagQueueLimits", reflect.TypeOf((*MockModelInterface)(nil).ListTaskTagQueueLimits), ctx, arg)
+}
+
 // ListTaskWaitStatuses mocks base method.
 func (m *MockModelInterface) ListTaskWaitStatuses(ctx context.Context, ids []int32) ([]*querier.ListTaskWaitStatusesRow, error) {
 	m.ctrl.T.Helper()
@@ -947,6 +992,20 @@ func (mr *MockModelInterfaceMockRecorder) RemoveTaskTagConcurrencyLimit(ctx, tag
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveTaskTagConcurrencyLimit", reflect.TypeOf((*MockModelInterface)(nil).RemoveTaskTagConcurrencyLimit), ctx, tag)
 }
 
+// RemoveTaskTagQueueLimit mocks base method.
+func (m *MockModelInterface) RemoveTaskTagQueueLimit(ctx context.Context, tag string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RemoveTaskTagQueueLimit", ctx, tag)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RemoveTaskTagQueueLimit indicates an expected call of RemoveTaskTagQueueLimit.
+func (mr *MockModelInterfaceMockRecorder) RemoveTaskTagQueueLimit(ctx, tag any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveTaskTagQueueLimit", reflect.TypeOf((*MockModelInterface)(nil).RemoveTaskTagQueueLimit), ctx, tag)
+}
+
 // RestoreUserByName mocks base method.
 func (m *MockModelInterface) RestoreUserByName(ctx context.Context, name string) error {
 	m.ctrl.T.Helper()
@@ -1001,6 +1060,20 @@ func (m *MockModelInterface) SetTaskTagConcurrencyLimit(ctx context.Context, arg
 func (mr *MockModelInterfaceMockRecorder) SetTaskTagConcurrencyLimit(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetTaskTagConcurrencyLimit", reflect.TypeOf((*MockModelInterface)(nil).SetTaskTagConcurrencyLimit), ctx, arg)
+}
+
+// SetTaskTagQueueLimit mocks base method.
+func (m *MockModelInterface) SetTaskTagQueueLimit(ctx context.Context, arg querier.SetTaskTagQueueLimitParams) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetTaskTagQueueLimit", ctx, arg)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SetTaskTagQueueLimit indicates an expected call of SetTaskTagQueueLimit.
+func (mr *MockModelInterfaceMockRecorder) SetTaskTagQueueLimit(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetTaskTagQueueLimit", reflect.TypeOf((*MockModelInterface)(nil).SetTaskTagQueueLimit), ctx, arg)
 }
 
 // SetUserDefaultOrg mocks base method.

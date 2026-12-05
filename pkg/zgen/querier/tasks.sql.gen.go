@@ -494,6 +494,51 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (*Anclax
 	return &i, err
 }
 
+const enqueueTaggedTask = `-- name: EnqueueTaggedTask :one
+SELECT COALESCE(r.id, 0)::int AS id, COALESCE(r.full_tag, '')::text AS full_tag
+FROM anclax.enqueue_tagged_task(
+    $1::jsonb, $2::jsonb, $3::text,
+    $4::timestamptz, $5::text, $6::int,
+    $7::text, $8::int, $9::int, $10::int
+) AS r
+`
+
+type EnqueueTaggedTaskParams struct {
+	Attributes   json.RawMessage
+	Spec         json.RawMessage
+	Status       string
+	StartedAt    *time.Time
+	UniqueTag    *string
+	ParentTaskID *int32
+	SerialKey    *string
+	SerialID     *int32
+	Priority     int32
+	Weight       int32
+}
+
+type EnqueueTaggedTaskRow struct {
+	ID      int32
+	FullTag string
+}
+
+func (q *Queries) EnqueueTaggedTask(ctx context.Context, arg EnqueueTaggedTaskParams) (*EnqueueTaggedTaskRow, error) {
+	row := q.db.QueryRow(ctx, enqueueTaggedTask,
+		arg.Attributes,
+		arg.Spec,
+		arg.Status,
+		arg.StartedAt,
+		arg.UniqueTag,
+		arg.ParentTaskID,
+		arg.SerialKey,
+		arg.SerialID,
+		arg.Priority,
+		arg.Weight,
+	)
+	var i EnqueueTaggedTaskRow
+	err := row.Scan(&i.ID, &i.FullTag)
+	return &i, err
+}
+
 const finalizeTaskAttempt = `-- name: FinalizeTaskAttempt :one
 UPDATE anclax.tasks
 SET

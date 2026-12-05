@@ -98,3 +98,37 @@ ANCLAX_TASKCORE_CHAOS_POSTGRES_IMAGE=postgres:17 \
 状态式预取的三组前后对比、无积压场景回退及最终 200 轮 chaos 见[预取测试报告](ready-task-prefetch-benchmark.md)。
 
 长任务循环和简单任务批量准入的后续对比、200 轮 chaos 与修正后的场景验证见[长任务预取报告](long-task-prefetch-benchmark.md)。
+
+## 按 tag 限制入队数量
+
+迁移 17 需要 PostgreSQL 15 或更新版本。上线时先应用迁移，再部署新版生产者。可以分别设置同一 tag 的队列容量和执行并发。例如，下面的配置允许租户有 1,000 个未结束的业务任务，其中最多 8 个进入执行准入。
+
+```go
+control := app.GetWorkerControlPlane()
+if err := control.SetTagQueueLimit(ctx, "tenant:42", 1000); err != nil {
+    return err
+}
+if err := control.SetTagConcurrencyLimit(ctx, "tenant:42", 8); err != nil {
+    return err
+}
+```
+
+- 每个任务对每个受限 tag 占一个槽，任务插入和所有槽位占用在同一事务提交。等待、定时、ready、运行、重试、暂停期间持续占用。已结束且租约已清理的任务释放槽位。命中已有 `uniqueTag` 时返回原任务 ID，队列已满也可以去重。
+- Go 生产者用 `errors.Is(err, store.ErrQueueFull)` 判断满额，用 `errors.As` 取出 `*store.QueueFullError` 的 `Tag`。Python 和 Node 客户端抛出带 `tag` 的 `QueueFullError`。生产者可以在调用方事务中处理满额并继续写入。原始 SQL 插入触发满额时，PostgreSQL 返回 `P0Q01`，错误详情包含 tag。
+- `SetTagQueueLimit(ctx, tag, 0)` 关闭新入队。设置或降低容量时会纳入已有任务，允许这些任务继续完成，直到占用低于新限额才再次接受入队。`RemoveTagQueueLimit` 恢复不限额。`GetTagQueueUsage` 返回 `MaxOutstanding` 和 `InUse`。无限额 tag 的上限为 nil，用量不统计。`ListTagQueueLimits(ctx, afterTag, pageSize)` 按 tag 分页，页大小为 1 到 1,000。
+- 正常入队按空槽部分索引查找并锁定一个槽，多个 tag 按相同顺序申请。稳定状态下，接近满载仍可直接定位剩余的空槽。若有 k 个候选槽正被其他事务锁定，跳过它们可能要检查 k 个索引条目。如果剩余候选都被未提交事务锁定，生产者等待事务结果，调用方可用 deadline 限制等待时间。连接中断或客户端超时时，使用仍由原任务保留的同一 `uniqueTag` 重试可确认结果。稳定满额时直接返回。每个 tag 的槽位空间随容量线性增长。缩容后有超额旧槽时，入队还会按 tag 串行核对占用，旧槽释放后自动删除。
+- 修改配置是低频操作，须用 READ COMMITTED，事务提交前持有任务表锁。稳态下，普通 READ COMMITTED 入队无需锁配置行。使用更高隔离级别时，如果配置在事务快照之后改变，按 PostgreSQL 的 `40001` 语义重试整个事务。配置与入队都通过主库生效，无需后台轮询。
+
+运行 `make benchmark-tag-queue` 可以在本机 PostgreSQL 容器复测。基准用同样的 tag 和业务负载比较单生产者和 8 个生产者，另测 95.8% 占用到满额和已满拒绝。每组进行 3 轮，每轮计时 1,024 次，输出吞吐和 p50、p95、p99 延迟。
+
+本机 PostgreSQL 17.12 容器的三轮中位数如下。容量为 24,576，计时包括事务提交。近满组从 23,552 个未结束任务开始，两组使用相同的初始积压。
+
+| 生产者与初始占用 | 不限额入队/秒 | 有限额入队/秒 | 不限额 p95 | 有限额 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 个，空队列 | 878 | 785 | 2.17 ms | 2.46 ms |
+| 8 个，空队列 | 4,703 | 4,373 | 2.66 ms | 3.00 ms |
+| 8 个，95.8% 满 | 4,376 | 4,260 | 2.70 ms | 2.82 ms |
+
+近满受限组三轮吞吐范围为 2,523 到 4,542 次/秒。已满时，8 个生产者每秒收到 4,704 次拒绝，p95 为 2.80 ms。近满时的查询计划使用 `idx_task_tag_queue_free`，索引扫描返回一行。
+
+运行 `make chaos` 会中断正在争最后一个槽位的生产者、强制 worker 接管任务并重启 PostgreSQL。随机故障期间，测试会逐项核对槽位持有者和实际未结束任务。PostgreSQL 15 上，seed 424242 的 200 轮运行经历 13 次数据库重启，单槽队列接受 161 次、拒绝 181 次，最终占用为零。

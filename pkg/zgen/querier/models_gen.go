@@ -130,6 +130,28 @@ type AnclaxTaskTagPermit struct {
 	Tag          string
 }
 
+type AnclaxTaskTagQueueEpoch struct {
+	Singleton bool
+}
+
+type AnclaxTaskTagQueueLimit struct {
+	Tag            string
+	MaxOutstanding int32
+}
+
+type AnclaxTaskTagQueueSlot struct {
+	Tag     string
+	SlotNo  int32
+	Retired bool
+	TaskID  *int32
+}
+
+type AnclaxTaskTagQueueUsage struct {
+	Tag            string
+	MaxOutstanding int32
+	InUse          int32
+}
+
 type AnclaxTaskTagSlot struct {
 	Tag          string
 	SlotNo       int32

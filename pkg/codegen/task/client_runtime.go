@@ -24,6 +24,7 @@ var nodeClientDeclarations string
 
 var clientQueryNames = []string{
 	"CreateTask",
+	"EnqueueTaggedTask",
 	"GetTaskByUniqueTag",
 	"GetTaskByID",
 	"GetLastTaskErrorEvent",
@@ -32,7 +33,7 @@ var clientQueryNames = []string{
 }
 
 var clientQueryHeader = regexp.MustCompile(`(?m)^-- name: (\w+) :\w+\r?\n`)
-var clientQueryArgument = regexp.MustCompile(`sqlc\.arg\((\w+)\)`)
+var clientQueryArgument = regexp.MustCompile(`sqlc\.n?arg\((\w+)\)`)
 var clientQueryPosition = regexp.MustCompile(`\$\d+`)
 
 func clientQueries() (map[string]string, error) {
