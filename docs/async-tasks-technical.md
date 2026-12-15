@@ -315,10 +315,24 @@ defer cancel()
 err := controlPlane.WaitForTask(ctx, taskID)
 ```
 
-**How it works:**
+Set `taskListener.pollInterval` to control how often the shared listener checks for completion. The default is `1s`. Use a positive Go duration. A shorter interval reduces the delay in observing completion and increases database traffic while tasks have waiters. `worker.pollinterval` independently controls how often workers look for tasks to claim.
+
+In a generated application's `app.yaml`, both settings belong under `anclax`.
+
+```yaml
+anclax:
+  worker:
+    pollinterval: 100ms
+  taskListener:
+    pollInterval: 50ms
+```
+
+If you build the control plane yourself, use `tasklistener.NewPollingTaskEventListenerWithInterval(model, 50*time.Millisecond)` and check the returned error. The existing `NewPollingTaskEventListener(model)` retains the one-second default.
+
+**How it works**
 - Waits until the task reaches `completed`, `failed`, or `cancelled`.
-- Registration does not query the database. A shared listener checks task existence and status in batches of up to 256 IDs on its next one-second polling round. An already-terminal or missing task is reported asynchronously.
-- Each batch query has a five-second timeout. Temporary database errors preserve subscriptions and use exponential backoff, capped at 30 seconds; permanent PostgreSQL errors reach the waiter. No subscriptions means no queries.
+- Registration does not query the database. On the next round the listener checks up to 256 distinct IDs per query, including already-terminal and missing tasks. It skips queries when there are no subscriptions.
+- Each query has a five-second timeout. Temporary errors preserve subscriptions and double the delay up to 30 seconds. Longer configured intervals stay unchanged. A successful round restores the configured interval. Permanent PostgreSQL errors reach the waiter.
 - On failure, reads the most recent TaskError event and returns a message that includes:
   - the task attempt count
   - the retry policy max attempts

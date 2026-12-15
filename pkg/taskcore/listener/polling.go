@@ -39,12 +39,25 @@ type subscription struct {
 }
 
 func NewPollingTaskEventListener(model model.ModelInterface) *PollingTaskEventListener {
+	return newPollingTaskEventListener(model, defaultPollInterval)
+}
+
+// NewPollingTaskEventListenerWithInterval starts a shared listener with the given
+// delay between status checks. The interval must be positive.
+func NewPollingTaskEventListenerWithInterval(model model.ModelInterface, interval time.Duration) (*PollingTaskEventListener, error) {
+	if interval <= 0 {
+		return nil, errors.New("poll interval must be positive")
+	}
+	return newPollingTaskEventListener(model, interval), nil
+}
+
+func newPollingTaskEventListener(model model.ModelInterface, interval time.Duration) *PollingTaskEventListener {
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &PollingTaskEventListener{
 		model: model, watchers: map[int32]map[*subscription]struct{}{},
 		ctx: ctx, cancel: cancel, done: make(chan struct{}),
 	}
-	go l.loop()
+	go l.loop(interval)
 	return l
 }
 
@@ -85,10 +98,10 @@ func (l *PollingTaskEventListener) WaitTask(ctx context.Context, taskID int32) (
 	return sub.ch, nil
 }
 
-func (l *PollingTaskEventListener) loop() {
+func (l *PollingTaskEventListener) loop(interval time.Duration) {
 	defer close(l.done)
 	defer l.failAll(ErrListenerClosed)
-	delay := defaultPollInterval
+	delay := interval
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	for {
@@ -100,10 +113,13 @@ func (l *PollingTaskEventListener) loop() {
 				if l.ctx.Err() != nil {
 					return
 				}
-				delay = min(delay*2, maxPollBackoff)
+				// A long configured interval must never shorten on failure.
+				if delay < maxPollBackoff {
+					delay = min(delay*2, maxPollBackoff)
+				}
 				log.Warnf("task status query failed; retrying in %s: %s", delay, err)
 			} else {
-				delay = defaultPollInterval
+				delay = interval
 			}
 			timer.Reset(delay)
 		}

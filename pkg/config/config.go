@@ -36,6 +36,11 @@ type TestAccount struct {
 	Password string `yaml:"password"`
 }
 
+type TaskListener struct {
+	// Interval between shared WaitForTask status checks. Defaults to 1s and must be positive.
+	PollInterval *time.Duration `yaml:"pollInterval"`
+}
+
 type Worker struct {
 	// (Optional) Whether to disable the worker, default is false
 	Disable bool `yaml:"disable"`
@@ -49,7 +54,7 @@ type Worker struct {
 	// (Optional) Tasks per automatic claim, 1..256, default 32. One batch is in flight per worker.
 	ClaimBatchSize *int `yaml:"claimBatchSize"`
 
-	// (Optional) The interval of the poll, default is 1 second
+	// Interval between worker polls for tasks to claim. Defaults to 1s.
 	PollInterval *time.Duration `yaml:"pollinterval"`
 
 	// (Optional) Heartbeat interval for worker registry, default is 3s
@@ -149,6 +154,8 @@ type Config struct {
 	Metrics Metrics `yaml:"metrics"`
 
 	Worker Worker `yaml:"worker"`
+
+	TaskListener TaskListener `yaml:"taskListener"`
 
 	Debug Debug `yaml:"debug"`
 

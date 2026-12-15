@@ -52,7 +52,9 @@ func TestWaitTaskRegistersWithoutQueryAndBatchesResults(t *testing.T) {
 func TestListenerRetriesTransientFailuresWithBackoff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := model.NewMockModelInterface(gomock.NewController(t))
-		l := NewPollingTaskEventListener(m)
+		const interval = 50 * time.Millisecond
+		l, err := NewPollingTaskEventListenerWithInterval(m, interval)
+		require.NoError(t, err)
 		defer l.Close(context.Background())
 		ch, err := l.WaitTask(context.Background(), 1)
 		require.NoError(t, err)
@@ -64,13 +66,33 @@ func TestListenerRetriesTransientFailuresWithBackoff(t *testing.T) {
 			m.EXPECT().ListTaskWaitStatuses(gomock.Any(), []int32{1}).Return([]*querier.ListTaskWaitStatusesRow{{ID: 1, Status: "completed"}}, nil),
 		)
 		l.mu.Unlock()
-		for _, delay := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second} {
+		for _, delay := range []time.Duration{interval, 2 * interval, 4 * interval} {
 			time.Sleep(delay)
 			synctest.Wait()
 			assertNoListenerEvent(t, ch)
 		}
-		time.Sleep(time.Second) // Successful pending observation resets backoff.
+		start := time.Now()
+		require.Equal(t, apigen.Completed, readListenerEvent(t, ch).Status)
+		require.Equal(t, interval, time.Since(start)) // A successful round resets the delay.
+	})
+}
+
+func TestListenerBackoffNeverShortensPollInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const interval = time.Minute
+		m := model.NewMockModelInterface(gomock.NewController(t))
+		gomock.InOrder(
+			m.EXPECT().ListTaskWaitStatuses(gomock.Any(), []int32{1}).Return(nil, errors.New("connection reset")),
+			m.EXPECT().ListTaskWaitStatuses(gomock.Any(), []int32{1}).Return([]*querier.ListTaskWaitStatusesRow{{ID: 1, Status: "completed"}}, nil),
+		)
+		l, err := NewPollingTaskEventListenerWithInterval(m, interval)
+		require.NoError(t, err)
+		defer l.Close(context.Background())
+		ch, err := l.WaitTask(context.Background(), 1)
+		require.NoError(t, err)
+		time.Sleep(2*interval - time.Nanosecond)
 		synctest.Wait()
+		assertNoListenerEvent(t, ch)
 		require.Equal(t, apigen.Completed, readListenerEvent(t, ch).Status)
 	})
 }

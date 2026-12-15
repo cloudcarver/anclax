@@ -315,10 +315,24 @@ defer cancel()
 err := controlPlane.WaitForTask(ctx, taskID)
 ```
 
-**工作机制：**
+通过 `taskListener.pollInterval` 设置共享监听器检查任务完成状态的间隔，默认值为 `1s`，配置值必须是正的 Go 时长。缩短间隔能让调用方更快获知任务已完成，也会在有等待者时增加数据库查询频率。`worker.pollinterval` 单独控制 worker 轮询领取任务的间隔。
+
+在脚手架生成的应用中，这两个配置项都放在 `app.yaml` 的 `anclax` 节点下。
+
+```yaml
+anclax:
+  worker:
+    pollinterval: 100ms
+  taskListener:
+    pollInterval: 50ms
+```
+
+手动构造控制面时，可以调用 `tasklistener.NewPollingTaskEventListenerWithInterval(model, 50*time.Millisecond)` 并检查返回的错误。原有的 `NewPollingTaskEventListener(model)` 仍使用默认的 1 秒间隔。
+
+**工作机制**
 - 等待任务进入 `completed`、`failed` 或 `cancelled`。
-- 注册等待时不查询数据库。共享 listener 在下一轮查询中统一检查任务存在性及状态，每批最多 256 个 ID，正常轮询间隔为一秒。任务已经完成或不存在，也通过 channel 异步返回。
-- 每批查询超时为五秒；瞬时数据库错误保留订阅并指数退避重试，最长间隔 30 秒；永久性 PostgreSQL 错误返回给等待者。没有订阅时不查询。
+- 注册等待时不查询数据库。监听器在下一轮轮询中统一检查任务是否存在及其状态，每次查询最多包含 256 个不同的任务 ID。已完成或不存在的任务也通过 channel 异步返回。没有订阅时不查询。
+- 每次查询的超时时间为 5 秒。遇到瞬时错误时保留订阅，重试间隔逐次翻倍至 30 秒。如果配置的间隔更长，则保持原值。查询成功后恢复配置的间隔。永久性 PostgreSQL 错误会返回给等待者。
 - 失败时读取最新的 TaskError 事件，并返回包含以下信息的错误消息：
   - 任务尝试次数
   - 重试策略的最大尝试次数
